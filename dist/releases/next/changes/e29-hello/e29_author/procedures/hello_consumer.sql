@@ -12,4 +12,3 @@ begin
                               sys.odcivarchar2list('Hello'));
 end;
 /
-
