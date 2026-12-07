@@ -1,14 +1,23 @@
 create or replace package body e29_bridge as
 
     procedure save_message (
-        c             varchar2,
-        r             varchar2,
-        contract_name varchar2
+        c                varchar2,
+        r                varchar2,
+        explicit_message varchar2 default null
     ) is
-        m   number;
-        v   varchar2(261);
-        n   number;
-        gid number;
+
+        m          number;
+        v          varchar2(261);
+        n          number;
+        gid        number;
+        hi         number;
+        wi         number;
+        ht         varchar2(100);
+        wt         varchar2(100);
+        hp         varchar2(30);
+        wp         varchar2(30);
+        actor_name varchar2(255) := coalesce(apex_application.g_user,
+                                             sys_context('USERENV', 'SESSION_USER'));
     begin
         savepoint e29_request;
         select
@@ -33,9 +42,66 @@ create or replace package body e29_bridge as
         if n <> 0 then
             raise_application_error(-20202, 'duplicate request');
         end if;
-  -- The actual application API serializes this history insert with its existing
-  -- readiness lock. The new row is identified within that same transaction.
-        v := lab_runtime.record_greeting;
+        if explicit_message is null then
+            v := lab_runtime.record_greeting;
+        else
+            lab_runtime.assert_ready;
+            if length(explicit_message) > 261
+            or trim(explicit_message) is null then
+                raise_application_error(-20204, 'invalid legacy text');
+            end if;
+
+            select
+                e.entry_id,
+                e.entry_text,
+                c.prefix
+            into
+                hi,
+                ht,
+                hp
+            from
+                     hello_entries e
+                join hello_config c on c.default_entry_id = e.entry_id
+            where
+                    c.config_id = 1
+                and e.active = 'Y';
+
+            select
+                e.entry_id,
+                e.entry_text,
+                c.prefix
+            into
+                wi,
+                wt,
+                wp
+            from
+                     world_entries e
+                join world_config c on c.default_entry_id = e.entry_id
+            where
+                    c.config_id = 1
+                and e.active = 'Y';
+
+            v := explicit_message;
+            insert into greeting_history (
+                hello_entry_id,
+                world_entry_id,
+                hello_text,
+                world_text,
+                hello_prefix,
+                world_prefix,
+                greeting_text,
+                actor
+            ) values ( hi,
+                       wi,
+                       ht,
+                       wt,
+                       hp,
+                       wp,
+                       v,
+                       actor_name );
+
+        end if;
+
         select
             max(greeting_id)
         into gid
@@ -44,7 +110,7 @@ create or replace package body e29_bridge as
 
         insert into e29_requests values ( r,
                                           c,
-                                          contract_name,
+                                          'legacy',
                                           gid,
                                           v );
 
@@ -59,7 +125,19 @@ create or replace package body e29_bridge as
         p_request   varchar2
     ) is
     begin
-        save_message(p_component, p_request, 'legacy');
+        save_message(p_component, p_request);
+    end;
+
+    procedure legacy_write (
+        p_component varchar2,
+        p_request   varchar2,
+        p_message   varchar2
+    ) is
+    begin
+        if p_message is null then
+            raise_application_error(-20204, 'legacy text required');
+        end if;
+        save_message(p_component, p_request, p_message);
     end;
 
     procedure template_write (
@@ -69,13 +147,10 @@ create or replace package body e29_bridge as
         p_parameters sys.odcivarchar2list
     ) is
     begin
-        if p_template <> 'configured-greeting'
-        or p_parameters.count <> 1
-        or p_parameters(1) <> p_component then
-            raise_application_error(-20203, 'unsupported template/parameters');
-        end if;
-
-        save_message(p_component, p_request, 'template');
+  -- Native deferred binding: the Foundation 2 package arrives only in its
+  -- separately staged schema/API expansion. Legacy 1.1 calls do not use it.
+        execute immediate 'begin e29_foundation_v2.write_greeting(:c,:r,:t,:p); end;'
+            using p_component, p_request, p_template, p_parameters;
     end;
 
     function read_message (
@@ -99,4 +174,4 @@ end;
 /
 
 
--- sqlcl_snapshot {"hash":"58eb189474c62b2a0104ab5ff7989b5eac9775f8","type":"PACKAGE_BODY","name":"E29_BRIDGE","schemaName":"E29_AUTHOR","sxml":""}
+-- sqlcl_snapshot {"hash":"ca44063368500e6d2a6c7c15e433aa46c2312384","type":"PACKAGE_BODY","name":"E29_BRIDGE","schemaName":"E29_AUTHOR","sxml":""}
