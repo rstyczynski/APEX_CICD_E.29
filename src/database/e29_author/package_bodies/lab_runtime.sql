@@ -38,12 +38,8 @@ create or replace package body lab_runtime as
             lab_components
         where
                 installed = 1
-            and ( ( component = 'Foundation'
-                    and version = '1.0.0' )
-                  or ( component = 'Hello'
-                       and version in ( '1.0.0', '1.0.1' ) )
-                  or ( component = 'World'
-                       and version = '1.0.0' ) );
+            and component in ( 'Foundation', 'Hello', 'World' )
+            and version in ( '1.1.0', '2.0.0' );
 
         if n <> 3 then
             raise_application_error(-20302, 'Unsupported installed component versions');
@@ -117,4 +113,4 @@ end;
 /
 
 
--- sqlcl_snapshot {"hash":"ffe65b1d8a532345ea6722299f95167307f5d7fb","type":"PACKAGE_BODY","name":"LAB_RUNTIME","schemaName":"E29_AUTHOR","sxml":""}
+-- sqlcl_snapshot {"hash":"d57fc11d9a8a998c6f728aca5985bb782ef7ac95","type":"PACKAGE_BODY","name":"LAB_RUNTIME","schemaName":"E29_AUTHOR","sxml":""}
