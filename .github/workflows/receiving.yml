@@ -67,7 +67,7 @@ jobs:
           mkdir -p result
           umask 077
           printf 'set echo off verify off\nwhenever sqlerror exit failure rollback\nconnect E29_AUTHOR/"%s"@//127.0.0.1:1521/FREEPDB1\n' "$E29_PASSWORD" > "$RUNNER_TEMP/verify.sql"
-          printf 'project verify -compared-branch-name receiving-base -verbose\nprompt E29_VERIFY_COMPLETE\nexit\n' >> "$RUNNER_TEMP/verify.sql"
+          printf 'project stage -branch-name receiving-base\nproject verify -compared-branch-name receiving-base -verbose\nprompt E29_VERIFY_COMPLETE\nexit\n' >> "$RUNNER_TEMP/verify.sql"
           sql -nohistory -noupdates -home "$RUNNER_TEMP/native-home" -S /nolog @"$RUNNER_TEMP/verify.sql" | tee result/native-verify.log
           python3 support/assert_native.py result/native-verify.log
           grep -F 'E29_VERIFY_COMPLETE' result/native-verify.log
